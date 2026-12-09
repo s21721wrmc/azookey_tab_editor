@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>azooKey 配列エディタ</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--ink:light-dark(#15171a,#eceef2);--mut:light-dark(#5d636d,#9aa1ab);--line:light-dark(#dfe2e7,#2c2f35);--kb:light-dark(#d1d4da,#2a2a2d);--key:light-dark(#ffffff,#636367);--sp:light-dark(#abb0bb,#424246);--keyink:light-dark(#111,#fff);--ac:#0a5cff;--panel:light-dark(#f6f7f9,#1a1c20);--warn:#d93a1e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:0 0 4px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 10px}
+small,.mut{color:var(--mut);font-size:13px}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:1px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.step{display:flex;align-items:center;gap:4px}
+.step input{width:64px;text-align:center}
+.step button{width:44px;padding:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}
+.seg button[aria-pressed=true]{background:var(--ac);color:#fff}
+</style>
+<header class="band top">
+  <div>
+    <h1>azooKey フリック配列エディタ</h1>
+    <div class="mut">キー数を変えながら実寸の目安を確かめ、そのまま読み込めるカスタムタブのJSONを書き出します。azooKeyの非公式ツールです。</div>
+  </div>
+  <div class="bar">
+    <label>横のキー数<span class="step"><button data-step="cols,-1" aria-label="横を減らす">−</button><input id="cols" type="number" min="1" max="12"><button data-step="cols,1" aria-label="横を増やす">＋</button></span></label>
+    <label>縦のキー数<span class="step"><button data-step="rows,-1" aria-label="縦を減らす">−</button><input id="rows" type="number" min="1" max="10"><button data-step="rows,1" aria-label="縦を増やす">＋</button></span></label>
+    <span class="seg" role="group" aria-label="モード"><button id="mEdit" aria-pressed="true">編集</button><button id="mTest" aria-pressed="false">試し打ち</button></span>
+    <button id="undo" title="Ctrl+Z">元に戻す</button>
+  </div>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:820px){.work{grid-template-columns:minmax(0,1fr)}}
+.stage{overflow-x:auto;padding-bottom:6px}
+.kb{position:relative;display:grid;gap:0;padding:3.5px;background:var(--kb);border-radius:10px;margin:0 auto;user-select:none;-webkit-user-select:none}
+.cell{border:1.5px dashed color-mix(in srgb,var(--mut) 45%,transparent);border-radius:6px;background:transparent;min-height:0;padding:0;margin:2.5px;cursor:copy}
+.cell:hover{border-color:var(--ac)}
+.test .cell{visibility:hidden}
+.k{position:absolute;display:grid;place-items:center;background:var(--key);color:var(--keyink);border-radius:6px;box-shadow:0 1px 0 rgba(0,0,0,.28);font-size:clamp(14px,2.4vw,22px);cursor:pointer;touch-action:manipulation;overflow:visible}
+.k.special{background:var(--sp)}.k.selected{background:var(--ac);color:#fff}.k.unimportant{background:var(--sp);opacity:.7}
+.k.on{outline:3px solid var(--ac);outline-offset:2px;z-index:2}
+.k.bad{outline:3px solid var(--warn)}
+.k .d{position:absolute;font-size:11px;line-height:1;opacity:.6}
+.d.u{top:3px;left:50%;translate:-50% 0}.d.b{bottom:3px;left:50%;translate:-50% 0}.d.l{left:4px;top:50%;translate:0 -50%}.d.r{right:4px;top:50%;translate:0 -50%}
+.test .k{touch-action:none;-webkit-touch-callout:none}
+.k{-webkit-touch-callout:none}.k.drag{z-index:5;opacity:.85;box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:grabbing}
+.k.drop,.cell.drop{outline:3px dashed var(--ac);outline-offset:1px;border-color:var(--ac)}
+.k .d.hl{text-decoration:underline 2px var(--ac);text-underline-offset:2px;opacity:.9}
+.k .d.lp{top:3px;right:4px;color:var(--ac);opacity:.9}.k.selected .d.lp,.k.on.selected .d.lp{color:#fff}.test.nohint .k .d:not(.real){display:none}
+.k .d.real{opacity:1;font-size:clamp(10px,1.5vw,13px)}
+.k .ms{display:grid;place-items:center;line-height:1.1}.k .ms small{font-size:.5em;color:inherit;opacity:.8}
+.k .img{font-size:10px;opacity:.75;font-family:ui-monospace,monospace}
+.k .sys{font-size:.62em}
+.pop{position:absolute;inset:-6px;display:grid;place-items:center;background:var(--ac);color:#fff;border-radius:8px;font-size:1.5em;box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:none;animation:pp .08s ease-out}
+@keyframes pp{from{scale:.85}}
+.meas{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 0;font-size:15px}
+.meas b{font-variant-numeric:tabular-nums;font-size:18px}
+.dev{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.dev label{flex:1 1 150px}
+.cal{display:none;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.cal.show{display:block}
+.card{height:20px;background:var(--ac);border-radius:4px;margin:8px 0}
+.out{display:none;margin-top:12px}.out.show{display:block}
+.out textarea{width:100%;min-height:72px}
+</style>
+<main class="band work">
+  <section aria-label="プレビュー">
+    <div class="stage"><div id="kb" class="kb"></div></div>
+    <div class="out" id="outBox">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="mut">キーをタップ／ドラッグでフリック入力（マウスでも可）</span>
+      <span style="display:flex;gap:8px"><label style="display:flex;align-items:center;gap:6px;flex-direction:row"><input type="checkbox" id="hint" checked style="min-height:auto">周囲の文字を表示</label><button id="clr">消去</button></span></div>
+      <textarea id="out" readonly aria-label="試し打ちの結果"></textarea>
+    </div>
+    <div class="meas" id="meas"></div>
+    <div class="dev">
+      <label>機種（画面幅）<select id="dev"></select></label>
+      <label>キー部分の高さ（pt）<input id="kbh" type="number" min="140" max="360" step="4"></label>
+      <label style="flex-direction:row;display:flex;align-items:center;gap:8px;align-self:end;min-height:44px"><input type="checkbox" id="real" style="min-height:auto">PC画面で実寸表示</label>
+    </div>
+    <div class="cal" id="cal">
+      <div class="mut">青い帯の長さが、手元のクレジットカードやキャッシュカードの長辺（85.6mm）と同じになるよう合わせてください。</div>
+      <div class="card" id="card"></div>
+      <input type="range" id="pxmm" min="2.5" max="8" step="0.01" style="width:100%">
+    </div>
+    <p class="mut" style="margin-top:10px">寸法は画面幅とキー部分の高さを等分した目安です（キー間の隙間は含みます）。azooKeyの「キーボードの高さ」設定でも変わるため、iPhoneでこのページを開いて試し打ちするのが最も確実です。</p>
+  </section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.flick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.flick input{text-align:center;font-size:20px;padding:6px}
+.flick .c input{border-color:var(--ac);border-width:2px}
+.flick span{display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.empty{color:var(--mut);padding:20px 4px}
+.warn{color:var(--warn);font-size:14px;margin:8px 0 0}
+</style>
+  <aside class="panel" id="panel" aria-label="キーの編集"></aside>
+</main>
+
+<style>
+.io{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px);border-top:1px solid var(--line)}
+@media(max-width:820px){.io{grid-template-columns:minmax(0,1fr)}}
+.io textarea{width:100%;min-height:200px;font:13px/1.45 ui-monospace,Consolas,monospace}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+ol{padding-left:1.3em;margin:8px 0}li{margin:4px 0}
+</style>
+<section class="band io">
+  <div>
+    <h2>書き出し</h2>
+    <div class="meta">
+      <label>タブの名前<input id="name"></label>
+      <label>識別子（半角英数）<input id="ident"></label>
+      <label>言語<select id="lang"><option value="ja_JP">日本語</option><option value="en_US">英語</option><option value="none">変換なし</option><option value="undefined">指定なし</option></select></label>
+      <label>入力方式<select id="style"><option value="direct">ダイレクト</option><option value="roman2kana">ローマ字かな</option></select></label>
+    </div>
+    <div class="row" style="margin:0 0 8px"><button class="pri" id="copy">JSONをコピー</button><button id="dl">JSONファイルとして保存</button><span id="copied" class="mut" style="align-self:center"></span></div>
+    <textarea id="json" readonly aria-label="書き出したJSON"></textarea>
+    <ol class="mut">
+      <li>コピーしたJSONを<b>GitHub Gist</b>に貼り付けて保存し、「Raw」のURLをazooKeyの「拡張 → カスタムタブの管理 → URLから読み込む」に入れる。</li>
+      <li>または、メモ帳に貼って <code>名前.json</code> で保存し、OneDrive や iCloud Drive 経由でiPhoneの「ファイル」から読み込む。</li>
+    </ol>
+  </div>
+  <div>
+    <h2>読み込み・ひな形</h2>
+    <p class="mut" style="margin-top:0">azooKeyで書き出したJSONや、以前このページで作ったJSONを貼ると続きから編集できます（フリック式のgrid_fitのみ対応）。</p>
+    <textarea id="imp" placeholder="ここにJSONを貼り付け" aria-label="読み込むJSON"></textarea>
+    <div class="row"><button id="doImp">貼り付けたJSONを読み込む</button><label class="mut" style="flex-direction:row;align-items:center;display:flex;gap:6px"><input type="file" id="file" accept=".json,application/json" style="min-height:auto;border:0;padding:0">ファイルから</label></div>
+    <p id="impMsg" class="warn" style="display:none"></p>
+    <div class="row"><button id="pStd">標準フリック（5×4）から始める</button><button id="pEmpty">空のグリッドにする</button></div>
+    <p class="mut">編集内容はこのブラウザに自動保存されます。別の端末へ持ち出すときはJSONをコピーしてください。</p>
+  </div>
+</section>
+
+<script>
+{
+const DEV=[["iPhone 16 / 15 / 14 Pro（393pt）",393,.1657],["iPhone 17 / 16 Pro（402pt）",402,.1657],["iPhone Air（420pt）",420,.1657],["iPhone 16 Plus / 15 Plus（430pt）",430,.1657],["iPhone 17 Pro Max / 16 Pro Max（440pt）",440,.1657],["iPhone 14 / 13 / 12（390pt）",390,.1657],["iPhone 13 mini / 12 mini（375pt）",375,.1537],["iPhone SE 第2・3世代（375pt）",375,.1558]];
+const SYS={change_keyboard:"切替",enter:"改行",upper_lower:"⇧",next_candidate:"次候補",flick_kogaki:"小ﾞﾟ",flick_kutoten:"、。?!",flick_hira_tab:"あいう",flick_abc_tab:"ABC",flick_star123_tab:"☆123"};
+const ACT={input:"文字入力",delete:"削除（⌫）",space:"空白",left:"カーソル ←",right:"カーソル →"};
+const ALAB={delete:"⌫",space:"空白",left:"←",right:"→"};
+const LT={auto:"自動（中央の文字）",text:"テキスト",dirs:"メインと4方向",sub:"メインとサブ",image:"SF Symbols画像"};
+const ltOf=k=>k.lt||"auto";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const K=(x,y,c,l,u,r,d,o={})=>({x,y,w:1,h:1,kind:"custom",act:"input",c,l,u,r,d,label:"",lt:"auto",sub:"",img:"",color:"normal",sys:"enter",lp:"",lpd:"normal",...o});
+const SY=(x,y,sys,o={})=>({...K(x,y,"","","","",""),kind:"system",sys,...o});
+const STD=()=>({name:"私の配列",ident:"my_flick",lang:"ja_JP",style:"direct",cols:5,rows:4,keys:[
+ K(0,0,"","","","","",{act:"left",color:"special"}),K(1,0,"あ","い","う","え","お"),K(2,0,"か","き","く","け","こ"),K(3,0,"さ","し","す","せ","そ"),K(4,0,"","","","","",{act:"delete",color:"special"}),
+ SY(0,1,"flick_star123_tab"),K(1,1,"た","ち","つ","て","と"),K(2,1,"な","に","ぬ","ね","の"),K(3,1,"は","ひ","ふ","へ","ほ"),K(4,1,"","","","","",{act:"space",color:"special"}),
+ SY(0,2,"flick_abc_tab"),K(1,2,"ま","み","む","め","も"),K(2,2,"や","「","ゆ","」","よ"),K(3,2,"ら","り","る","れ","ろ"),SY(4,2,"enter",{h:2}),
+ SY(0,3,"change_keyboard"),SY(1,3,"flick_kogaki"),K(2,3,"わ","を","ん","ー",""),SY(3,3,"flick_kutoten")]});
+let S,sel=-1,mode="edit",hist=[],pre=null,dev=0,kbh=216,real=false,pxmm=3.78;
+try{const j=JSON.parse(localStorage.getItem("azk-editor")||"null");if(j&&j.S){S=j.S;dev=j.dev||0;kbh=j.kbh||216;pxmm=j.pxmm||3.78}}catch(e){}
+if(!S)S=STD();
+const save=()=>{try{localStorage.setItem("azk-editor",JSON.stringify({S,dev,kbh,pxmm}))}catch(e){}};
+const commit=fn=>{hist.push(JSON.stringify(S));if(hist.length>150)hist.shift();fn();render()};
+const E=1e-6,rnd=v=>Math.round(v*10)/10;
+const inside=k=>k.x>=-E&&k.y>=-E&&k.x+k.w<=S.cols+E&&k.y+k.h<=S.rows+E;
+const hit=(a,b)=>a.x<b.x+b.w-E&&b.x<a.x+a.w-E&&a.y<b.y+b.h-E&&b.y<a.y+a.h-E;
+const occ=()=>{const v=S.keys.filter(inside),bad=new Set();S.keys.forEach((a,i)=>{if(inside(a))S.keys.forEach((b,j)=>{if(i<j&&inside(b)&&hit(a,b)){bad.add(i);bad.add(j)}})});return{bad,free:(x,y)=>!v.some(k=>hit(k,{x,y,w:1,h:1}))}};
+const lab=k=>k.kind==="system"?SYS[k.sys]||k.sys:((ltOf(k)!=="auto"&&k.label)||(k.act==="input"?k.c:ALAB[k.act])||"");
+
+function renderKb(){
+  const kb=$("kb"),[,wpt,mpp]=DEV[dev];
+  kb.className="kb"+(mode==="test"?" test":"")+($("hint").checked?"":" nohint");$("outBox").classList.toggle("show",mode==="test");
+  kb.style.gridTemplateColumns=`repeat(${S.cols},minmax(0,1fr))`;kb.style.gridTemplateRows=`repeat(${S.rows},minmax(0,1fr))`;
+  const w=real?wpt*mpp*pxmm:Math.min(kb.parentElement.clientWidth||600,560);
+  kb.style.width=w+"px";kb.style.height=(w*kbh/wpt)+"px";
+  const m=occ();let h="";
+  for(let y=0;y<S.rows;y++)for(let x=0;x<S.cols;x++)if(m.free(x,y))h+=`<button class="cell" data-cell="${x},${y}" style="grid-area:${y+1}/${x+1}" aria-label="空きマス ${x+1},${y+1} にキーを追加"></button>`;
+  S.keys.forEach((k,i)=>{if(!inside(k))return;
+    const bad=m.bad.has(i);
+    const t=ltOf(k),d=k.kind==="custom"?["l","u","r","d"].map(q=>k[q]?`<span class="d ${q==="d"?"b":q}${t==="dirs"?" real":""}${k["L"+q]?" hl":""}">${esc(k[q])}</span>`:"").join("")+(k.lp&&(k.act==="input"||k.act==="space")?`<span class="d lp" title="長押し">${esc(k.lp)}</span>`:""):"";
+    const face=k.kind==="custom"&&t==="sub"?`<span class="ms">${esc(lab(k))}<small>${esc(k.sub)}</small></span>`:k.kind==="custom"&&t==="image"?`<span class="img">${esc(k.img||"(画像名)")}</span>`:`<span class="${k.kind==="system"||k.act!=="input"?"sys":""}">${esc(lab(k))}</span>`;
+    h+=`<div class="k ${esc(k.kind==="system"?(k.sys==="enter"?"special":"special"):k.color)}${i===sel&&mode==="edit"?" on":""}${bad?" bad":""}" data-k="${i}" style="left:calc(6px + (100% - 7px)*${k.x/S.cols});top:calc(6px + (100% - 7px)*${k.y/S.rows});width:calc((100% - 7px)*${k.w/S.cols} - 5px);height:calc((100% - 7px)*${k.h/S.rows} - 5px)" role="button" tabindex="0">${face}${d}</div>`});
+  kb.innerHTML=h;
+  const cw=wpt/S.cols,ch=kbh/S.rows,sw=wpt/5,sh=kbh/4,sk=mode==="edit"&&S.keys[sel];
+  const out=S.keys.filter(k=>!inside(k)).length;
+  $("meas").innerHTML=`<span>1マス <b>${(cw*mpp).toFixed(1)} × ${(ch*mpp).toFixed(1)} mm</b></span><span class="mut" style="align-self:center">${cw.toFixed(0)} × ${ch.toFixed(0)} pt ・ 標準5×4比 幅${Math.round(cw/sw*100)}% 高さ${Math.round(ch/sh*100)}%</span>`+(sk&&sk.kind?`<span>選択中のキー <b>${(cw*sk.w*mpp).toFixed(1)} × ${(ch*sk.h*mpp).toFixed(1)} mm</b></span>`:"")+(out?`<span class="warn">範囲外のキー ${out}個（書き出しに含まれません。キー数を戻すと復活します）</span>`:"");
+  $("json").value=JSON.stringify(build(),null,2);save();
+}
+function renderPanel(){
+  const p=$("panel"),k=S.keys[sel];
+  if(mode==="test"){p.innerHTML=`<h2>試し打ち中</h2><p class="mut">左のキーボードで指（マウス）を押したまま上下左右に動かすと、その方向の文字が入力されます。動かさずに、またはフリックした方向で止めて押し続けると、長押しに設定した文字が入ります（待ち時間はazooKey実機の目安で、完全には一致しません）。キーの大きさが打ちやすいか確かめたら「編集」に戻って調整してください。</p><p class="mut">iPhoneでこのページを開くと、実際の画面幅に近い大きさで試せます。</p>`;return}
+  if(!k){p.innerHTML=`<h2>キーの編集</h2><p class="empty">キーをタップすると内容を編集できます。点線の空きマスをタップするとキーを追加します。<br><br>キーをドラッグして別のキーに重ねると、中身（文字・長押し・ラベル・色）を入れ替えます。位置と大きさはそのままです。空きマスに落とすとそこへ移動します。スマホではキーを少し長押ししてから動かしてください。</p>`;return}
+  const o=(obj,v)=>Object.entries(obj).map(([a,b])=>`<option value="${a}"${a===v?" selected":""}>${esc(b)}</option>`).join("");
+  const g=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央"}[q]}</span><input data-f="${q==="c"?"lp":"L"+q}" value="${esc(q==="c"?k.lp||"":k["L"+q]||"")}" maxlength="16"${q==="c"&&!(k.act==="input"||k.act==="space")?" disabled":""}></label>`;
+  const f=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央"}[q]}</span><input data-f="${q}" value="${esc(k[q])}" maxlength="8"${k.act!=="input"&&q==="c"?" disabled":""}></label>`;
+  p.innerHTML=`<h2>キーの編集 <small>（横${k.x+1}・縦${k.y+1}）</small></h2>
+  <div class="grid2"><label>キーの種類<select data-f="kind">${o({custom:"カスタム",system:"システムキー"},k.kind)}</select></label>
+  ${k.kind==="system"?`<label>システムキー<select data-f="sys">${o(Object.fromEntries(Object.keys(SYS).map(a=>[a,SYS[a]+"（"+a+"）"])),k.sys)}</select></label>`:`<label>タップの動作<select data-f="act">${o(ACT,k.act)}</select></label>`}</div>
+  ${k.kind==="custom"?`<div class="flick"><span></span>${f("u")}<span></span>${f("l")}<span class="c">${f("c")}</span>${f("r")}<span></span>${f("d")}<span></span></div>
+  <h3 style="font-size:15px;margin:14px 0 0">長押し</h3><p class="mut" style="margin:2px 0 0">中央＝その場で長押し、上下左右＝その方向へフリックして指を止めたまま長押し。空欄なら無し。</p>
+  <div class="flick"><span></span>${g("u")}<span></span>${g("l")}<span class="c">${g("c")}</span>${g("r")}<span></span>${g("d")}<span></span></div>
+  <div class="grid2"><label>長押しの長さ<select data-f="lpd">${o({normal:"通常",light:"短め"},k.lpd||"normal")}</select></label></div>
+  <p class="mut" style="margin:6px 0 12px">中央の長押しはキー右上に青字、フリック後の長押しはその方向の文字に青い下線で表示されます。長押しの待ち時間は通常約0.4秒、短め約0.125秒です。フリックの文字が空の方向は書き出されません。</p>
+  <div class="grid2"><label>ラベルの種類<select data-f="lt">${o(LT,ltOf(k))}</select></label><label>色<select data-f="color">${o({normal:"通常",special:"特殊キー色",selected:"強調",unimportant:"控えめ"},k.color)}</select></label>
+  ${ltOf(k)==="image"?`<label style="grid-column:1/-1">SF Symbolsの名前（例：delete.left）<input data-f="img" value="${esc(k.img)}"></label>`:ltOf(k)==="auto"?"":`<label>${ltOf(k)==="text"?"表示テキスト":"メイン"}（空欄なら中央の文字）<input data-f="label" value="${esc(k.label)}"></label>`}
+  ${ltOf(k)==="sub"?`<label>サブ（2行目の小さい文字）<input data-f="sub" value="${esc(k.sub)}"></label>`:""}</div>
+  ${ltOf(k)==="dirs"?`<p class="mut" style="margin:8px 0 0">上下左右のラベルには各フリックの文字が自動で入ります。</p>`:""}
+  <div class="row"><button data-op="lall">このラベル形式を全フリックキーに適用</button></div>`:`<p class="mut">azooKey標準の動作をするキーです。小書き・句読点・タブ切替キーは標準のフリック配列（tenkey）向けです。</p>`}
+  <div class="grid2" style="margin-top:10px"><label>横の位置<input type="number" inputmode="decimal" data-f="x" min="1" step="0.1" value="${rnd(k.x+1)}"></label><label>縦の位置<input type="number" inputmode="decimal" data-f="y" min="1" step="0.1" value="${rnd(k.y+1)}"></label><label>幅（マス）<input type="number" inputmode="decimal" data-f="w" min="0.1" step="0.1" value="${k.w}"></label><label>高さ（マス）<input type="number" inputmode="decimal" data-f="h" min="0.1" step="0.1" value="${k.h}"></label></div>
+  <p class="mut" style="margin:6px 0 0">0.1マス単位で指定できます。位置は左上を1として数えます。キーをドラッグすると他のキーと中身を入れ替え、空きマスへは移動します（スマホは少し長押ししてから）。</p>
+  ${document.querySelector(".k.bad")?`<p class="warn">赤枠のキーが重なっています。</p>`:""}
+  <div class="row"><button data-op="dup">複製して右へ</button><button data-op="del">キーを削除</button></div>
+  <div class="row"><button data-op="ic">左に列を挿入</button><button data-op="dc">この列を削除</button><button data-op="ir">上に行を挿入</button><button data-op="dr">この行を削除</button></div>`;
+}
+function render(){$("cols").value=S.cols;$("rows").value=S.rows;["name","ident","lang","style"].forEach(a=>$(a).value=S[a]);renderKb();renderPanel()}
+
+function build(){
+  const LP={duration:"normal",start:[],repeat:[]};
+  const keys=S.keys.filter(inside).map(k=>{
+    const sp={specifier_type:"grid_fit",specifier:{x:k.x,y:k.y,width:k.w,height:k.h}};
+    if(k.kind==="system")return{...sp,key_type:"system",key:{type:k.sys}};
+    const A={input:k.c?[{type:"input",text:k.c}]:[],delete:[{type:"delete",count:1}],space:[{type:"input",text:" "}],left:[{type:"move_cursor",count:-1}],right:[{type:"move_cursor",count:1}]}[k.act]||[];
+    const rep=["delete","left","right"].includes(k.act)?{duration:"normal",start:[],repeat:A}:k.lp?{duration:k.lpd||"normal",start:[{type:"input",text:k.lp}],repeat:[]}:LP;
+    const vars=[["l","left"],["u","top"],["r","right"],["d","bottom"]].filter(([q])=>k[q]).map(([q,dir])=>({type:"flick_variation",direction:dir,key:{design:{label:{type:"text",text:k[q]}},press_actions:[{type:"input",text:k[q]}],longpress_actions:k["L"+q]?{duration:k.lpd||"normal",start:[{type:"input",text:k["L"+q]}],repeat:[]}:LP}}));
+    const t=ltOf(k),dirs={};[["l","left"],["u","top"],["r","right"],["d","bottom"]].forEach(([q,n])=>{if(k[q])dirs[n]=k[q]});
+    const label=t==="dirs"?{type:"main_and_directions",main:lab(k),directions:dirs}:t==="sub"?{type:"main_and_sub",main:lab(k),sub:k.sub||""}:t==="image"&&k.img?{type:"system_image",system_image:k.img}:t==="auto"&&k.act==="delete"?{type:"system_image",system_image:"delete.left"}:{type:"text",text:lab(k)};
+    return{...sp,key_type:"custom",key:{design:{label,color:k.color},press_actions:A,longpress_actions:rep,variations:vars}}});
+  return{identifier:S.ident||"my_flick",language:S.lang,input_style:S.style,metadata:{custard_version:"1.0",display_name:S.name||"カスタム"},interface:{key_style:"tenkey_style",key_layout:{type:"grid_fit",row_count:S.cols,column_count:S.rows},keys}};
+}
+function parse(txt){
+  let j=JSON.parse(txt);if(Array.isArray(j))j=j[0];
+  const L=j.interface.key_layout;if(L.type!=="grid_fit")throw new Error("grid_fit（画面に合わせる形式）のタブのみ読み込めます");
+  const keys=j.interface.keys.map(e=>{const s=e.specifier,b={x:s.x,y:s.y,w:s.width||1,h:s.height||1};
+    if(e.key_type==="system")return{...SY(0,0,e.key.type),...b};
+    const key=e.key,pa=key.press_actions||[],a0=pa[0]||{},lb=key.design?.label||{};
+    const act=a0.type==="delete"?"delete":a0.type==="move_cursor"?(a0.count<0?"left":"right"):a0.type==="input"&&/^[ 　]$/.test(a0.text)?"space":"input";
+    const k=K(0,0,act==="input"?(a0.text??""):"","","","","",{...b,act,color:key.design?.color||"normal"});
+    const la=key.longpress_actions||{},ls=(la.start||[]).find(x=>x.type==="input");if(ls&&(act==="input"||act==="space")){k.lp=ls.text||"";k.lpd=la.duration||"normal"}
+    const t=lb.text??lb.main??"";if(t&&t!==k.c&&t!==ALAB[act])k.label=t;
+    k.lt=lb.type==="main_and_directions"?"dirs":lb.type==="main_and_sub"?"sub":lb.type==="system_image"?"image":k.label?"text":"auto";
+    if(lb.type==="main_and_sub")k.sub=lb.sub||"";if(lb.type==="system_image"){k.img=lb.system_image||"";if(act==="delete"&&k.img==="delete.left")k.lt="auto"}
+    for(const v of key.variations||[])if(v.type==="flick_variation"){const q={left:"l",top:"u",right:"r",bottom:"d"}[v.direction];const vt=(v.key.press_actions||[]).find(x=>x.type==="input");k[q]=vt?vt.text:(v.key.design?.label?.text||"");const vla=v.key.longpress_actions||{},vl=(vla.start||[]).find(x=>x.type==="input");if(vl){k["L"+q]=vl.text||"";k.lpd=vla.duration||k.lpd}}
+    return k});
+  return{name:j.metadata?.display_name||"読み込んだタブ",ident:j.identifier||"my_flick",lang:j.language||"ja_JP",style:j.input_style||"direct",cols:L.row_count,rows:L.column_count,keys};
+}
+function shift(axis,at,dir){const p=axis==="x"?"w":"h",n=axis==="x"?"cols":"rows";
+  if(dir>0){S.keys.forEach(k=>{if(k[axis]>=at-E)k[axis]=rnd(k[axis]+1);else if(k[axis]+k[p]>at+E)k[p]=rnd(k[p]+1)});S[n]++}
+  else{if(S[n]<=1)return;S.keys=S.keys.filter(k=>{const lo=k[axis],hi=lo+k[p],ov=Math.max(0,Math.min(hi,at+1)-Math.max(lo,at));if(ov>=k[p]-E)return false;k[p]=rnd(k[p]-ov);k[axis]=rnd(lo>=at+1-E?lo-1:lo>at?at:lo);return true});S[n]--;sel=-1}}
+
+let dg=null,noClick=false;
+$("kb").addEventListener("pointerdown",e=>{if(mode!=="edit"||e.button>0)return;const el=e.target.closest("[data-k]");if(!el)return;
+  const d0=dg={el,i:+el.dataset.k,x:e.clientX,y:e.clientY,id:e.pointerId,on:false,touch:e.pointerType!=="mouse",tg:null};
+  if(d0.touch)d0.t=setTimeout(()=>{if(dg===d0)dStart()},280)});
+function dStart(){dg.on=true;try{dg.el.setPointerCapture(dg.id)}catch(err){}dg.el.classList.add("drag");try{navigator.vibrate?.(10)}catch(err){}}
+$("kb").addEventListener("pointermove",e=>{if(!dg||e.pointerId!==dg.id)return;const dx=e.clientX-dg.x,dy=e.clientY-dg.y;
+  if(!dg.on){if(Math.hypot(dx,dy)<=8)return;if(dg.touch){clearTimeout(dg.t);dg=null;return}dStart()}
+  dg.el.style.translate=`${dx}px ${dy}px`;
+  const tg=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest?.("[data-k],[data-cell]")).find(n=>n&&n!==dg.el)||null;
+  if(tg!==dg.tg){dg.tg?.classList.remove("drop");tg?.classList.add("drop");dg.tg=tg}});
+const dEnd=drop=>{if(!dg)return;clearTimeout(dg.t);const d=dg;dg=null;if(!d.on)return;
+  d.el.style.translate="";d.el.classList.remove("drag");d.tg?.classList.remove("drop");noClick=true;setTimeout(()=>{noClick=false},60);
+  const tg=drop&&d.tg,i=d.i;if(!tg)return;
+  if(tg.dataset.k){const j=+tg.dataset.k;if(j===i)return;commit(()=>{const a=S.keys[i],b=S.keys[j],pa={x:a.x,y:a.y,w:a.w,h:a.h},pb={x:b.x,y:b.y,w:b.w,h:b.h};S.keys[i]={...b,...pa};S.keys[j]={...a,...pb};sel=j})}
+  else{const[x,y]=tg.dataset.cell.split(",").map(Number);commit(()=>{S.keys[i].x=x;S.keys[i].y=y;sel=i})}};
+$("kb").addEventListener("pointerup",()=>dEnd(true));$("kb").addEventListener("pointercancel",()=>dEnd(false));
+document.addEventListener("touchmove",e=>{if(dg&&dg.on)e.preventDefault()},{passive:false});
+$("kb").addEventListener("click",e=>{if(mode!=="edit")return;if(noClick){noClick=false;return}const c=e.target.closest("[data-cell]"),k=e.target.closest("[data-k]");
+  if(k){sel=+k.dataset.k;render()}else if(c){const[x,y]=c.dataset.cell.split(",").map(Number);commit(()=>{S.keys.push(K(x,y,"","","","","",{lt:S.dlt||"auto"}));sel=S.keys.length-1});setTimeout(()=>document.querySelector('[data-f="c"]')?.focus(),0)}});
+$("kb").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.k){sel=+e.target.dataset.k;render()}});
+let fl=null;
+$("kb").addEventListener("pointerdown",e=>{if(mode!=="test")return;const el=e.target.closest("[data-k]");if(!el)return;el.setPointerCapture(e.pointerId);fl={el,k:S.keys[+el.dataset.k],x:e.clientX,y:e.clientY,q:"c",lp:false};arm();show()});
+$("kb").addEventListener("pointermove",e=>{if(!fl||fl.lp)return;const dx=e.clientX-fl.x,dy=e.clientY-fl.y;const q=Math.hypot(dx,dy)<18?"c":Math.abs(dx)>Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");if(q!==fl.q){fl.q=q;arm();show()}});
+const end=()=>{if(!fl)return;const{k,q}=fl,o=$("out");clearTimeout(fl.t);
+  if(fl.lp)o.value+=lpv(k,q);else if(k.kind==="system"){const v={enter:"\n",flick_kutoten:{c:"、",l:"。",u:"？",r:"！"}[q]}[k.sys];if(v)o.value+=v;
+    if(k.sys==="flick_kogaki"){const a="あいうえおつやゆよわかけ",b="ぁぃぅぇぉっゃゅょゎゕゖ";o.value=o.value.replace(/.$/,ch=>{const i=a.indexOf(ch),j=b.indexOf(ch);return i>=0?b[i]:j>=0?a[j]:ch})}}
+  else if(q==="c"){if(k.act==="input")o.value+=k.c;else if(k.act==="space")o.value+=" ";else if(k.act==="delete")o.value=[...o.value].slice(0,-1).join("")}
+  else o.value+=k[q]||"";
+  fl.el.querySelector(".pop")?.remove();fl=null};
+$("kb").addEventListener("pointerup",end);$("kb").addEventListener("pointercancel",()=>{clearTimeout(fl?.t);fl?.el.querySelector(".pop")?.remove();fl=null});
+function lpv(k,q){return k.kind!=="custom"?"":q==="c"?((k.act==="input"||k.act==="space")?k.lp||"":""):(k[q]?k["L"+q]||"":"")}
+function arm(){clearTimeout(fl.t);const f0=fl,q0=fl.q;if(lpv(fl.k,q0))fl.t=setTimeout(()=>{if(fl===f0&&f0.q===q0){f0.lp=true;show()}},fl.k.lpd==="light"?125:400)}
+function show(){const{el,k,q}=fl;let t=fl.lp?lpv(k,q):k.kind==="system"?lab(k):q==="c"?lab(k):k[q]||"";el.querySelector(".pop")?.remove();el.insertAdjacentHTML("beforeend",`<span class="pop">${esc(t)||"·"}</span>`)}
+
+const P=$("panel");
+P.addEventListener("focusin",()=>{pre=JSON.stringify(S)});
+P.addEventListener("input",e=>{const f=e.target.dataset.f,k=S.keys[sel];if(!f||!k)return;let v=e.target.value;
+  if("xywh".includes(f)&&f.length===1){const n=parseFloat(v);if(isNaN(n))return;v=rnd(Math.max(f==="w"||f==="h"?.1:1,n));if(f==="x"||f==="y")v=rnd(v-1)}
+  k[f]=v;if(f==="kind"||f==="act"||f==="lt"){if(pre)hist.push(pre);pre=JSON.stringify(S);render()}else renderKb()});
+P.addEventListener("change",()=>{if(pre&&pre!==JSON.stringify(S))hist.push(pre);pre=JSON.stringify(S);renderPanel()});
+P.addEventListener("click",e=>{const op=e.target.dataset.op,k=S.keys[sel];if(!op||!k)return;
+  commit(()=>{if(op==="lall"){S.keys.forEach(x=>{if(x.kind==="custom"&&x.act==="input")x.lt=ltOf(k)});S.dlt=ltOf(k)}else if(op==="del"){S.keys.splice(sel,1);sel=-1}else if(op==="dup"){S.keys.push({...k,x:rnd(k.x+k.w)});sel=S.keys.length-1}
+  else if(op==="ic")shift("x",Math.floor(k.x+E),1);else if(op==="dc")shift("x",Math.floor(k.x+E),-1);else if(op==="ir")shift("y",Math.floor(k.y+E),1);else if(op==="dr")shift("y",Math.floor(k.y+E),-1)})});
+
+document.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>{const[a,d]=b.dataset.step.split(",");commit(()=>{S[a]=Math.min(a==="cols"?12:10,Math.max(1,S[a]+ +d))})}));
+["cols","rows"].forEach(a=>$(a).addEventListener("change",e=>commit(()=>{S[a]=Math.min(a==="cols"?12:10,Math.max(1,parseInt(e.target.value)||1))})));
+["name","ident","lang","style"].forEach(a=>$(a).addEventListener("input",e=>{S[a]=a==="ident"?e.target.value.replace(/[^\w-]/g,""):e.target.value;renderKb()}));
+const setMode=m=>{mode=m;$("mEdit").setAttribute("aria-pressed",m==="edit");$("mTest").setAttribute("aria-pressed",m==="test");render()};
+$("mEdit").onclick=()=>setMode("edit");$("mTest").onclick=()=>setMode("test");
+$("undo").onclick=()=>{if(hist.length){S=JSON.parse(hist.pop());if(sel>=S.keys.length)sel=-1;render()}};
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="z"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$("undo").click()}});
+$("hint").onchange=renderKb;$("clr").onclick=()=>{$("out").value=""};
+$("dev").innerHTML=DEV.map((d,i)=>`<option value="${i}">${esc(d[0])}</option>`).join("");$("dev").value=dev;
+$("dev").onchange=e=>{dev=+e.target.value;renderKb()};
+$("kbh").value=kbh;$("kbh").oninput=e=>{kbh=Math.min(360,Math.max(140,+e.target.value||216));renderKb()};
+const card=()=>{$("card").style.width=85.6*pxmm+"px"};
+$("pxmm").value=pxmm;$("pxmm").oninput=e=>{pxmm=+e.target.value;card();renderKb()};
+$("real").onchange=e=>{real=e.target.checked;$("cal").classList.toggle("show",real);card();renderKb()};
+$("copy").onclick=()=>{const t=$("json").value;navigator.clipboard.writeText(t).then(()=>{$("copied").textContent="コピーしました"},()=>{$("json").select();$("copied").textContent="選択しました。Ctrl+C でコピーしてください"})};
+const imp=t=>{const m=$("impMsg");try{const n=parse(t);commit(()=>{S=n;sel=-1});m.style.display="none"}catch(err){m.textContent="読み込めませんでした："+err.message;m.style.display="block"}};
+const inClaude=typeof window.claude?.use==="function";let DLS=null;
+if(inClaude){$("dl").hidden=true;try{window.claude.use("downloads").then(d=>{DLS=d;$("dl").hidden=!d}).catch(()=>{})}catch(e){}}
+$("dl").onclick=async()=>{const t=JSON.stringify(build(),null,2),n=(S.ident||"my_flick").replace(/[^\w-]/g,"")||"my_flick",ok=()=>{$("copied").textContent=n+".json を保存しました"};
+  if(inClaude){if(!DLS)return;try{await DLS.save({filename:n+".json",data:t});ok()}catch(err){$("copied").textContent="保存できませんでした（キャンセルまたはブラウザの制限）"}return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"application/json"}));a.download=n+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);ok()};
+$("doImp").onclick=()=>imp($("imp").value);
+$("file").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(imp)};
+$("pStd").onclick=()=>commit(()=>{const n=STD();n.name=S.name;n.ident=S.ident;S=n;sel=-1});
+$("pEmpty").onclick=()=>commit(()=>{S.keys=[];sel=-1});
+let lw=0;const ro=new ResizeObserver(en=>{const w=Math.round(en[0].contentRect.width);if(w!==lw&&!fl){lw=w;renderKb()}});ro.observe($("kb").parentElement);
+render();
+}
+</script>
+</body>
+</html>
