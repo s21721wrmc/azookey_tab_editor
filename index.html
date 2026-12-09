@@ -113,6 +113,22 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .empty{color:var(--mut);padding:20px 4px}
 .warn{color:var(--warn);font-size:14px;margin:8px 0 0}
+.ask{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-top:10px;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;font-size:14px}
+.ask[hidden]{display:none}
+.alist{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:var(--bg)}
+.ah{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ah b{font-size:14px}
+.arow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0 4px;border-top:1px solid var(--line);margin-top:6px}
+.arow .an{font-size:14px;font-weight:600;flex:1 1 100%}
+.arow input,.arow select,.arow textarea{min-height:36px;padding:4px 8px;font-size:15px;flex:1 1 120px}
+.arow textarea{flex-basis:100%;min-height:64px;font-family:ui-monospace,Consolas,monospace}
+.arow label{flex-direction:row;display:flex;align-items:center;gap:4px;font-size:13px}
+.arow label input{min-height:auto;flex:none}
+.alist button,.aseg button{min-height:36px;padding:4px 10px;font-size:14px}
+.pk{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.pk .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.auto{color:var(--mut);font-size:14px;padding:6px 0 2px}
+.aseg{margin-top:8px}
 </style>
   <aside class="panel" id="panel" aria-label="キーの編集"></aside>
 </main>
@@ -146,7 +162,9 @@ ol{padding-left:1.3em;margin:8px 0}li{margin:4px 0}
     <textarea id="imp" placeholder="ここにJSONを貼り付け" aria-label="読み込むJSON"></textarea>
     <div class="row"><button id="doImp">貼り付けたJSONを読み込む</button><label class="mut" style="flex-direction:row;align-items:center;display:flex;gap:6px"><input type="file" id="file" accept=".json,application/json" style="min-height:auto;border:0;padding:0">ファイルから</label></div>
     <p id="impMsg" class="warn" style="display:none"></p>
-    <div class="row"><button id="pStd">標準フリック（5×4）から始める</button><button id="pEmpty">空のグリッドにする</button></div>
+    <div class="row"><button data-tpl="ja">日本語フリック</button><button data-tpl="en">英語フリック</button><button data-tpl="sym">記号フリック</button></div>
+    <div class="ask" id="tplAsk" hidden><span id="tplMsg"></span><span style="display:flex;gap:8px"><button class="pri" id="tplYes">変更する</button><button id="tplNo">やめる</button></span></div>
+    <div class="row"><button id="pEmpty">空のグリッドにする</button></div>
     <p class="mut">編集内容はこのブラウザに自動保存されます。別の端末へ持ち出すときはJSONをコピーしてください。</p>
   </div>
 </section>
@@ -163,11 +181,22 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const K=(x,y,c,l,u,r,d,o={})=>({x,y,w:1,h:1,kind:"custom",act:"input",c,l,u,r,d,label:"",lt:"auto",sub:"",img:"",color:"normal",sys:"enter",lp:"",lpd:"normal",...o});
 const SY=(x,y,sys,o={})=>({...K(x,y,"","","","",""),kind:"system",sys,...o});
-const STD=()=>({name:"私の配列",ident:"my_flick",lang:"ja_JP",style:"direct",cols:5,rows:4,keys:[
- K(0,0,"","","","","",{act:"left",color:"special"}),K(1,0,"あ","い","う","え","お"),K(2,0,"か","き","く","け","こ"),K(3,0,"さ","し","す","せ","そ"),K(4,0,"","","","","",{act:"delete",color:"special"}),
- SY(0,1,"flick_star123_tab"),K(1,1,"た","ち","つ","て","と"),K(2,1,"な","に","ぬ","ね","の"),K(3,1,"は","ひ","ふ","へ","ほ"),K(4,1,"","","","","",{act:"space",color:"special"}),
- SY(0,2,"flick_abc_tab"),K(1,2,"ま","み","む","め","も"),K(2,2,"や","「","ゆ","」","よ"),K(3,2,"ら","り","る","れ","ろ"),SY(4,2,"enter",{h:2}),
- SY(0,3,"change_keyboard"),SY(1,3,"flick_kogaki"),K(2,3,"わ","を","ん","ー",""),SY(3,3,"flick_kutoten")]});
+const TPL=(()=>{
+ const g=(x,y,w=1,h=1)=>({specifier_type:"grid_fit",specifier:{x,y,width:w,height:h}});
+ const sys=(x,y,t,h=1)=>({...g(x,y,1,h),key_type:"system",key:{type:t}});
+ const N={duration:"normal",start:[],repeat:[]},D=["left","top","right","bottom"],T=t=>({type:"text",text:t});
+ const vr=(dir,label,acts,lp=N)=>({type:"flick_variation",direction:dir,key:{design:{label:T(label)},press_actions:acts,longpress_actions:lp}});
+ const fk=(x,y,c,subs,label,low)=>({...g(x,y),key_type:"custom",key:{design:{label:label||T(c),color:"normal"},press_actions:[{type:"input",text:low?c.toLowerCase():c}],longpress_actions:N,variations:subs.map((v,i)=>vr(D[i],v,[{type:"input",text:low?v.toLowerCase():v}]))}});
+ const ms=(x,y,c,subs)=>fk(x,y,c,subs,{type:"main_and_sub",main:c,sub:subs.join("")});
+ const del=(x,y)=>({...g(x,y),key_type:"custom",key:{design:{label:{type:"system_image",system_image:"delete.left"},color:"special"},press_actions:[{type:"delete",count:1}],longpress_actions:{duration:"normal",start:[],repeat:[{type:"delete",count:1}]},variations:[vr("left","文頭⌫",[{type:"smart_delete_default"}])]}});
+ const spc=(x,y)=>({...g(x,y),key_type:"custom",key:{design:{label:T("空白"),color:"special"},press_actions:[{type:"input",text:" "}],longpress_actions:{duration:"normal",start:[{type:"toggle_cursor_bar"}],repeat:[]},variations:[vr("left","←",[{type:"move_cursor",count:-1}],{duration:"normal",start:[],repeat:[{type:"move_cursor",count:-1}]}),vr("top","全角",[{type:"input",text:"　"}]),vr("bottom","tab",[{type:"input",text:"\t"}])]}});
+ const mk=(name,ident,lang,keys)=>({identifier:ident,language:lang,input_style:"direct",metadata:{custard_version:"1.0",display_name:name},interface:{key_style:"tenkey_style",key_layout:{type:"grid_fit",row_count:5,column_count:4},keys:[sys(0,0,"flick_star123_tab"),sys(0,1,"flick_abc_tab"),sys(0,2,"flick_hira_tab"),sys(0,3,"change_keyboard"),...keys,del(4,0),spc(4,1),sys(4,2,"enter",2)]}});
+ return{
+  ja:{n:"日本語フリック",f:()=>mk("日本語フリック","japanese_flick","ja_JP",[fk(1,0,"あ",["い","う","え","お"]),fk(1,1,"た",["ち","つ","て","と"]),fk(1,2,"ま",["み","む","め","も"]),sys(1,3,"flick_kogaki"),fk(2,0,"か",["き","く","け","こ"]),fk(2,1,"な",["に","ぬ","ね","の"]),fk(2,2,"や",["「","ゆ","」","よ"]),fk(2,3,"わ",["を","ん","ー"]),fk(3,0,"さ",["し","す","せ","そ"]),fk(3,1,"は",["ひ","ふ","へ","ほ"]),fk(3,2,"ら",["り","る","れ","ろ"]),sys(3,3,"flick_kutoten")])},
+  en:{n:"英語フリック",f:()=>mk("英語フリック","english_flick","en_US",[fk(1,0,"@",["#","/","&","_"],T("@#/&_")),fk(1,1,"G",["H","I"],T("GHI"),1),fk(1,2,"P",["Q","R","S"],T("PQRS"),1),sys(1,3,"upper_lower"),fk(2,0,"A",["B","C"],T("ABC"),1),fk(2,1,"J",["K","L"],T("JKL"),1),fk(2,2,"T",["U","V"],T("TUV"),1),fk(2,3,"'",["\"","(",")"],T("'\"()")),fk(3,0,"D",["E","F"],T("DEF"),1),fk(3,1,"M",["N","O"],T("MNO"),1),fk(3,2,"W",["X","Y","Z"],T("WXYZ"),1),fk(3,3,".",[",","?","!"],T(".,?!"))])},
+  sym:{n:"記号フリック",f:()=>mk("記号フリック","symbols_flick","ja_JP",[ms(1,0,"1",["☆","♪","→"]),ms(1,1,"4",["○","＊","・"]),ms(1,2,"7",["「","」",":"]),fk(1,3,"(",[")","[","]"],T("()[]")),ms(2,0,"2",["¥","$","€"]),ms(2,1,"5",["+","×","÷"]),ms(2,2,"8",["〒","々","〆"]),ms(2,3,"0",["〜","…"]),ms(3,0,"3",["%","°","#"]),ms(3,1,"6",["<","=",">"]),ms(3,2,"9",["^","|","\\"]),fk(3,3,".",[",","-","/"],T(".,-/"))])}
+ }})();
+const STD=()=>{const n=parse(JSON.stringify(TPL.ja.f()));n.name="私の配列";n.ident="my_flick";return n};
 let S,sel=-1,mode="edit",hist=[],pre=null,dev=0,kbh=216,real=false,pxmm=3.78;
 try{const j=JSON.parse(localStorage.getItem("azk-editor")||"null");if(j&&j.S){S=j.S;dev=j.dev||0;kbh=j.kbh||216;pxmm=j.pxmm||3.78}}catch(e){}
 if(!S)S=STD();
@@ -177,7 +206,60 @@ const E=1e-6,rnd=v=>Math.round(v*10)/10;
 const inside=k=>k.x>=-E&&k.y>=-E&&k.x+k.w<=S.cols+E&&k.y+k.h<=S.rows+E;
 const hit=(a,b)=>a.x<b.x+b.w-E&&b.x<a.x+a.w-E&&a.y<b.y+b.h-E&&b.y<a.y+a.h-E;
 const occ=()=>{const v=S.keys.filter(inside),bad=new Set();S.keys.forEach((a,i)=>{if(inside(a))S.keys.forEach((b,j)=>{if(i<j&&inside(b)&&hit(a,b)){bad.add(i);bad.add(j)}})});return{bad,free:(x,y)=>!v.some(k=>hit(k,{x,y,w:1,h:1}))}};
-const lab=k=>k.kind==="system"?SYS[k.sys]||k.sys:((ltOf(k)!=="auto"&&k.label)||(k.act==="input"?k.c:ALAB[k.act])||"");
+// ---- 動作（azooKeyのアクション）定義：基本(b)・高度(a)
+const TARGETS=()=>["。","、","\n"];
+const AD={
+ input:{n:"文字の入力",g:"b",mk:()=>({type:"input",text:""})},
+ direct_input:{n:"文字の直接入力",g:"b",mk:()=>({type:"direct_input",text:""})},
+ move_tab:{n:"タブの移動",g:"b",mk:()=>({type:"move_tab",tab_type:"system",identifier:"user_japanese"})},
+ toggle_tab_bar:{n:"タブバーの表示",g:"b"},
+ move_cursor:{n:"カーソル移動",g:"b",mk:()=>({type:"move_cursor",count:-1})},
+ delete:{n:"文字の削除",g:"b",mk:()=>({type:"delete",count:1})},
+ paste:{n:"ペースト",g:"b"},
+ smart_delete_default:{n:"文頭まで削除",g:"a"},
+ smart_delete:{n:"特定の文字まで削除",g:"a",mk:()=>({type:"smart_delete",direction:"backward",targets:TARGETS()})},
+ smart_move_cursor:{n:"特定の文字まで移動",g:"a",mk:()=>({type:"smart_move_cursor",direction:"backward",targets:TARGETS()})},
+ replace_last_characters:{n:"末尾の文字を置換",g:"a",mk:()=>({type:"replace_last_characters",table:{"(^^)":"😄","(TT)":"😭"}})},
+ replace_default:{n:"特殊な置換",g:"a",mk:()=>({type:"replace_default",replace_type:"default",fallbacks:[]})},
+ enable_resizing_mode:{n:"片手モードをオン",g:"a"},
+ select_candidate:{n:"候補を選択",g:"a",mk:()=>({type:"select_candidate",selection:{type:"offset",value:1}})},
+ _newline:{n:"改行を入力",g:"a",mk:()=>({type:"input",text:"\n"})},
+ complete:{n:"入力の確定",g:"a"},
+ complete_character_form:{n:"文字種で入力を確定",g:"a",mk:()=>({type:"complete_character_form",forms:["hiragana"]})},
+ toggle_caps_lock_state:{n:"Caps lock",g:"a"},
+ toggle_cursor_bar:{n:"カーソルバーの表示",g:"a"},
+ launch_application:{n:"ショートカットを実行",g:"a",mk:()=>({type:"launch_application",scheme_type:"shortcuts",target:"run-shortcut?name=[名前]&input=[入力]&text=[テキスト]"})},
+ dismiss_keyboard:{n:"キーボードを閉じる",g:"a"}
+};
+const TABS={user_japanese:"日本語（設定中の配列）",user_english:"英語（設定中の配列）",flick_japanese:"フリック日本語",flick_english:"フリック英語",flick_numbersymbols:"フリック数字・記号",qwerty_japanese:"ローマ字日本語",qwerty_english:"ローマ字英語",qwerty_numbers:"ローマ字数字",qwerty_symbols:"ローマ字記号",last_tab:"直前のタブ",clipboard_history_tab:"クリップボード履歴",emoji_tab:"絵文字"};
+const FORMS={hiragana:"ひらがな",katakana:"カタカナ",halfwidth_katakana:"半角カナ",uppercase:"大文字",lowercase:"小文字"};
+const RTYPE={default:"大文字/小文字・拗音/濁音/半濁音の切り替え",dakuten:"濁点をつける",handakuten:"半濁点をつける",kogaki:"小書きにする"};
+const SHORT={toggle_tab_bar:"タブバー",paste:"ペースト",smart_delete_default:"文頭⌫",smart_delete:"⌫…",smart_move_cursor:"移動…",replace_last_characters:"置換",replace_default:"小ﾞﾟ",enable_resizing_mode:"片手",select_candidate:"候補",complete:"確定",complete_character_form:"確定",toggle_caps_lock_state:"⇪",toggle_cursor_bar:"カーソル",launch_application:"ショートカット",dismiss_keyboard:"閉じる",move_tab:"タブ"};
+const aName=a=>a.type==="input"&&a.text==="\n"?"改行を入力":AD[a.type]?.n||a.type;
+const aLab=a=>!a?"":a.type==="input"||a.type==="direct_input"?(a.text==="\n"?"改行":a.text||""):a.type==="delete"?(a.count<0?"⌦":"⌫"):a.type==="move_cursor"?(a.count<0?"←":"→"):SHORT[a.type]||aName(a);
+const sl=acts=>acts.map(aLab).join("");
+const DIRN={l:"left",u:"top",r:"right",d:"bottom"};
+const slotGet=(k,q,l)=>k.A?.[q]?.[l]??null;
+function slotAuto(k,q,l){
+  if(q==="c"){
+    const A={input:k.c?[{type:"input",text:k.c}]:[],delete:[{type:"delete",count:1}],space:[{type:"input",text:" "}],left:[{type:"move_cursor",count:-1}],right:[{type:"move_cursor",count:1}]}[k.act]||[];
+    if(l==="p")return A;
+    if(l==="s")return (k.act==="input"||k.act==="space")&&k.lp?[{type:"input",text:k.lp}]:[];
+    return ["delete","left","right"].includes(k.act)?A:[];
+  }
+  if(l==="p")return k[q]?[{type:"input",text:k[q]}]:[];
+  if(l==="s")return k["L"+q]?[{type:"input",text:k["L"+q]}]:[];
+  return [];
+}
+function norm(st){(st.keys||[]).forEach(k=>{if(k.kind!=="custom"||!k.act||k.act==="input")return;
+  const c={};["p","s","r"].forEach(x=>{c[x]=slotGet(k,"c",x)??JSON.parse(JSON.stringify(slotAuto(k,"c",x)))});if(!c.s.length)c.s=null;if(!c.r.length)c.r=null;
+  k.A={...(k.A||{}),c};k.c=k.act==="delete"?"":(k.label||ALAB[k.act]||"");k.lp="";k.act="input"});return st}
+S=norm(S);
+const slotEff=(k,q,l)=>slotGet(k,q,l)??slotAuto(k,q,l);
+const dl=(k,q)=>k[q]||(slotGet(k,q,"p")?.length?aLab(slotGet(k,q,"p")[0]):"");
+const exists=(k,q)=>q==="c"||!!dl(k,q)||["p","s","r"].some(l=>slotGet(k,q,l)?.length);
+const hasLP=(k,q)=>k.kind==="custom"&&exists(k,q)&&slotEff(k,q,"s").length>0;
+const lab=k=>k.kind==="system"?SYS[k.sys]||k.sys:((ltOf(k)!=="auto"&&k.label)||(k.act==="input"?(k.c||aLab(slotGet(k,"c","p")?.[0])):ALAB[k.act])||"");
 
 function renderKb(){
   const kb=$("kb"),[,wpt,mpp]=DEV[dev];
@@ -189,7 +271,7 @@ function renderKb(){
   for(let y=0;y<S.rows;y++)for(let x=0;x<S.cols;x++)if(m.free(x,y))h+=`<button class="cell" data-cell="${x},${y}" style="grid-area:${y+1}/${x+1}" aria-label="空きマス ${x+1},${y+1} にキーを追加"></button>`;
   S.keys.forEach((k,i)=>{if(!inside(k))return;
     const bad=m.bad.has(i);
-    const t=ltOf(k),d=k.kind==="custom"?["l","u","r","d"].map(q=>k[q]?`<span class="d ${q==="d"?"b":q}${t==="dirs"?" real":""}${k["L"+q]?" hl":""}">${esc(k[q])}</span>`:"").join("")+(k.lp&&(k.act==="input"||k.act==="space")?`<span class="d lp" title="長押し">${esc(k.lp)}</span>`:""):"";
+    const t=ltOf(k),d=k.kind==="custom"?["l","u","r","d"].map(q=>exists(k,q)?`<span class="d ${q==="d"?"b":q}${t==="dirs"?" real":""}${hasLP(k,q)?" hl":""}">${esc((t==="dirs"&&k["D"+q])||dl(k,q)||"•")}</span>`:"").join("")+(hasLP(k,"c")?`<span class="d lp" title="長押し">${esc(sl(slotEff(k,"c","s"))||"•")}</span>`:""):"";
     const face=k.kind==="custom"&&t==="sub"?`<span class="ms">${esc(lab(k))}<small>${esc(k.sub)}</small></span>`:k.kind==="custom"&&t==="image"?`<span class="img">${esc(k.img||"(画像名)")}</span>`:`<span class="${k.kind==="system"||k.act!=="input"?"sys":""}">${esc(lab(k))}</span>`;
     h+=`<div class="k ${esc(k.kind==="system"?(k.sys==="enter"?"special":"special"):k.color)}${i===sel&&mode==="edit"?" on":""}${bad?" bad":""}" data-k="${i}" style="left:calc(6px + (100% - 7px)*${k.x/S.cols});top:calc(6px + (100% - 7px)*${k.y/S.rows});width:calc((100% - 7px)*${k.w/S.cols} - 5px);height:calc((100% - 7px)*${k.h/S.rows} - 5px)" role="button" tabindex="0">${face}${d}</div>`});
   kb.innerHTML=h;
@@ -198,31 +280,61 @@ function renderKb(){
   $("meas").innerHTML=`<span>1マス <b>${(cw*mpp).toFixed(1)} × ${(ch*mpp).toFixed(1)} mm</b></span><span class="mut" style="align-self:center">${cw.toFixed(0)} × ${ch.toFixed(0)} pt ・ 標準5×4比 幅${Math.round(cw/sw*100)}% 高さ${Math.round(ch/sh*100)}%</span>`+(sk&&sk.kind?`<span>選択中のキー <b>${(cw*sk.w*mpp).toFixed(1)} × ${(ch*sk.h*mpp).toFixed(1)} mm</b></span>`:"")+(out?`<span class="warn">範囲外のキー ${out}個（書き出しに含まれません。キー数を戻すと復活します）</span>`:"");
   $("json").value=JSON.stringify(build(),null,2);save();
 }
+let apos="c",pick=null,ptab="b",lastSel=-1;
+const AL={p:"押したとき",s:"長押しの開始時",r:"長押しの間（くり返し）"};
+const unesc=s=>s.replace(/\\n/g,"\n"),enesc=s=>String(s??"").replace(/\n/g,"\\n");
+function aParams(a,at){
+  const o=(obj,v)=>Object.entries(obj).map(([x,y])=>`<option value="${esc(x)}"${x===v?" selected":""}>${esc(y)}</option>`).join("");
+  switch(a.type){
+    case "input":case "direct_input":return `<input ${at("text")} value="${esc(enesc(a.text))}" placeholder="入力する文字（改行は \\n）">`;
+    case "move_cursor":case "delete":return `<input type="number" step="1" ${at("count")} value="${esc(a.count)}"><span class="mut">${a.type==="delete"?"正で左（手前）、負で右を削除":"負で左、正で右へ移動"}</span>`;
+    case "move_tab":return `<select ${at("tab")}>${o({...Object.fromEntries(Object.entries(TABS).map(([x,y])=>["sys:"+x,y])),custom:"カスタムタブ（識別子を指定）"},a.tab_type==="custom"?"custom":"sys:"+a.identifier)}</select>${a.tab_type==="custom"?`<input ${at("ident")} value="${esc(a.identifier)}" placeholder="カスタムタブの識別子">`:""}`;
+    case "smart_delete":case "smart_move_cursor":return `<select ${at("dir")}>${o({backward:"左向き",forward:"右向き"},a.direction)}</select><input ${at("targets")} value="${esc((a.targets||[]).map(enesc).join(" "))}" placeholder="止まる文字（スペース区切り、改行は \\n）">`;
+    case "replace_last_characters":return `<textarea ${at("table")} placeholder="置換前=>置換後（1行に1組）">${esc(Object.entries(a.table||{}).map(([x,y])=>x+"=>"+y).join("\n"))}</textarea>`;
+    case "replace_default":return `<select ${at("rtype")}>${o(RTYPE,a.replace_type||"default")}</select><select ${at("fb")}>${o({"":"フォールバックなし",default:"できなければ通常の切り替え"},(a.fallbacks||[])[0]||"")}</select>`;
+    case "select_candidate":{const s=a.selection||{type:"first"};return `<select ${at("stype")}>${o({first:"最初の候補",last:"最後の候補",exact:"絶対位置の候補",offset:"相対位置の候補"},s.type)}</select>${s.type==="exact"||s.type==="offset"?`<input type="number" step="1" ${at("sval")} value="${esc(s.value??0)}">`:""}`}
+    case "complete_character_form":return Object.entries(FORMS).map(([x,y])=>`<label><input type="checkbox" ${at("form")} value="${x}"${(a.forms||[]).includes(x)?" checked":""}>${y}</label>`).join("");
+    case "launch_application":return `<select ${at("scheme")}>${o({shortcuts:"ショートカット",azooKey:"azooKey"},a.scheme_type)}</select><input ${at("target")} value="${esc(a.target)}">`;
+    default:return AD[a.type]?"":`<span class="mut">このエディタでは編集できない動作です（そのまま書き出されます）</span>`;
+  }
+}
+function actEditor(k,o){
+  const q=apos,ps={c:"中央",u:"上",l:"左",r:"右",d:"下"};
+  const seg=`<div class="seg aseg" role="group" aria-label="設定する場所">${Object.entries(ps).map(([x,y])=>`<button data-apos="${x}" aria-pressed="${x===q}">${y}${["p","s","r"].some(l=>slotGet(k,x,l))?" ●":""}</button>`).join("")}</div>`;
+  const list=l=>{const own=slotGet(k,q,l),L=own??slotAuto(k,q,l);
+    const rows=own?L.map((a,i)=>{const at=f=>`data-ap="${f}" data-al="${l}" data-ai="${i}"`;return `<div class="arow"><span class="an">${esc(aName(a))}</span>${aParams(a,at)}<span style="display:flex;gap:4px;margin-left:auto"><button data-aop="up" data-al="${l}" data-ai="${i}" aria-label="上へ">↑</button><button data-aop="dn" data-al="${l}" data-ai="${i}" aria-label="下へ">↓</button><button data-aop="rm" data-al="${l}" data-ai="${i}" aria-label="削除">✕</button></span></div>`}).join(""):`<div class="auto">自動：${L.length?esc(L.map(a=>a.type==="input"?`「${enesc(a.text)}」を入力`:aName(a)).join("、")):"なし"}${L.length?` <button data-aop="own" data-al="${l}">この内容を編集</button>`:""}</div>`;
+    const pk=pick===l?`<div class="pk"><div class="seg" role="group"><button data-ptab="b" aria-pressed="${ptab==="b"}">基本</button><button data-ptab="a" aria-pressed="${ptab==="a"}">高度</button></div><div class="btns">${Object.entries(AD).filter(([,d])=>d.g===ptab).map(([x,d])=>`<button data-aop="pick" data-al="${l}" data-at="${x}">${esc(d.n)}</button>`).join("")}</div></div>`:"";
+    return `<div class="alist"><div class="ah"><b>${AL[l]}</b><span style="display:flex;gap:6px">${own?`<button data-aop="reset" data-al="${l}">自動に戻す</button>`:""}<button data-aop="add" data-al="${l}" aria-expanded="${pick===l}">＋ 動作を追加</button></span></div>${rows}${pk}</div>`};
+  return `<h3 style="font-size:15px;margin:16px 0 0">動作の詳細</h3><p class="mut" style="margin:2px 0 0">azooKeyの「基本」「高度」の動作を、中央と各フリック先それぞれに設定できます。「自動」は上の文字欄から作られる動作です。動作を設定すると、その場所の文字欄はキーの表示（ラベル）だけに使われます。上から順に実行されます。</p>${seg}${list("p")}${list("s")}${list("r")}`;
+}
 function renderPanel(){
   const p=$("panel"),k=S.keys[sel];
   if(mode==="test"){p.innerHTML=`<h2>試し打ち中</h2><p class="mut">左のキーボードで指（マウス）を押したまま上下左右に動かすと、その方向の文字が入力されます。動かさずに、またはフリックした方向で止めて押し続けると、長押しに設定した文字が入ります（待ち時間はazooKey実機の目安で、完全には一致しません）。キーの大きさが打ちやすいか確かめたら「編集」に戻って調整してください。</p><p class="mut">iPhoneでこのページを開くと、実際の画面幅に近い大きさで試せます。</p>`;return}
   if(!k){p.innerHTML=`<h2>キーの編集</h2><p class="empty">キーをタップすると内容を編集できます。点線の空きマスをタップするとキーを追加します。<br><br>キーをドラッグして別のキーに重ねると、中身（文字・長押し・ラベル・色）を入れ替えます。位置と大きさはそのままです。空きマスに落とすとそこへ移動します。スマホではキーを少し長押ししてから動かしてください。</p>`;return}
   const o=(obj,v)=>Object.entries(obj).map(([a,b])=>`<option value="${a}"${a===v?" selected":""}>${esc(b)}</option>`).join("");
-  const g=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央"}[q]}</span><input data-f="${q==="c"?"lp":"L"+q}" value="${esc(q==="c"?k.lp||"":k["L"+q]||"")}" maxlength="16"${q==="c"&&!(k.act==="input"||k.act==="space")?" disabled":""}></label>`;
+  if(sel!==lastSel){lastSel=sel;pick=null}
+  const g=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央"}[q]}</span><input data-f="${q==="c"?"lp":"L"+q}" value="${esc(q==="c"?k.lp||"":k["L"+q]||"")}" maxlength="16"${(q==="c"&&!(k.act==="input"||k.act==="space"))||slotGet(k,q,"s")?` disabled placeholder="詳細で設定中"`:""}></label>`;
   const f=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央"}[q]}</span><input data-f="${q}" value="${esc(k[q])}" maxlength="8"${k.act!=="input"&&q==="c"?" disabled":""}></label>`;
   p.innerHTML=`<h2>キーの編集 <small>（横${k.x+1}・縦${k.y+1}）</small></h2>
   <div class="grid2"><label>キーの種類<select data-f="kind">${o({custom:"カスタム",system:"システムキー"},k.kind)}</select></label>
-  ${k.kind==="system"?`<label>システムキー<select data-f="sys">${o(Object.fromEntries(Object.keys(SYS).map(a=>[a,SYS[a]+"（"+a+"）"])),k.sys)}</select></label>`:`<label>タップの動作<select data-f="act">${o(ACT,k.act)}</select></label>`}</div>
+  ${k.kind==="system"?`<label>システムキー<select data-f="sys">${o(Object.fromEntries(Object.keys(SYS).map(a=>[a,SYS[a]+"（"+a+"）"])),k.sys)}</select></label>`:""}</div>
   ${k.kind==="custom"?`<div class="flick"><span></span>${f("u")}<span></span>${f("l")}<span class="c">${f("c")}</span>${f("r")}<span></span>${f("d")}<span></span></div>
   <h3 style="font-size:15px;margin:14px 0 0">長押し</h3><p class="mut" style="margin:2px 0 0">中央＝その場で長押し、上下左右＝その方向へフリックして指を止めたまま長押し。空欄なら無し。</p>
   <div class="flick"><span></span>${g("u")}<span></span>${g("l")}<span class="c">${g("c")}</span>${g("r")}<span></span>${g("d")}<span></span></div>
   <div class="grid2"><label>長押しの長さ<select data-f="lpd">${o({normal:"通常",light:"短め"},k.lpd||"normal")}</select></label></div>
-  <p class="mut" style="margin:6px 0 12px">中央の長押しはキー右上に青字、フリック後の長押しはその方向の文字に青い下線で表示されます。長押しの待ち時間は通常約0.4秒、短め約0.125秒です。フリックの文字が空の方向は書き出されません。</p>
+  <p class="mut" style="margin:6px 0 12px">中央の長押しはキー右上に青字、フリック後の長押しはその方向の文字に青い下線で表示されます。長押しの待ち時間は通常約0.4秒、短め約0.125秒です。文字も動作も無い方向は書き出されません。</p>
+  ${actEditor(k,o)}
   <div class="grid2"><label>ラベルの種類<select data-f="lt">${o(LT,ltOf(k))}</select></label><label>色<select data-f="color">${o({normal:"通常",special:"特殊キー色",selected:"強調",unimportant:"控えめ"},k.color)}</select></label>
-  ${ltOf(k)==="image"?`<label style="grid-column:1/-1">SF Symbolsの名前（例：delete.left）<input data-f="img" value="${esc(k.img)}"></label>`:ltOf(k)==="auto"?"":`<label>${ltOf(k)==="text"?"表示テキスト":"メイン"}（空欄なら中央の文字）<input data-f="label" value="${esc(k.label)}"></label>`}
+  ${ltOf(k)==="image"?`<label style="grid-column:1/-1">SF Symbolsの名前（例：delete.left）<input data-f="img" value="${esc(k.img)}"></label>`:ltOf(k)==="auto"||ltOf(k)==="dirs"?"":`<label>${ltOf(k)==="text"?"表示テキスト":"メイン"}（空欄なら中央の文字）<input data-f="label" value="${esc(k.label)}"></label>`}
   ${ltOf(k)==="sub"?`<label>サブ（2行目の小さい文字）<input data-f="sub" value="${esc(k.sub)}"></label>`:""}</div>
-  ${ltOf(k)==="dirs"?`<p class="mut" style="margin:8px 0 0">上下左右のラベルには各フリックの文字が自動で入ります。</p>`:""}
+  ${ltOf(k)==="dirs"?(()=>{const h=q=>`<label><span>${{u:"上",l:"左",r:"右",d:"下",c:"中央（メイン）"}[q]}</span><input data-f="${q==="c"?"label":"D"+q}" value="${esc(q==="c"?k.label||"":k["D"+q]||"")}" placeholder="${esc(q==="c"?lab({...k,label:""}):dl(k,q))}" maxlength="16"></label>`;return `<p class="mut" style="margin:10px 0 0">ラベルの表示。空欄のところはタップ・フリックで入力する文字（薄字）が自動で入ります。</p><div class="flick"><span></span>${h("u")}<span></span>${h("l")}<span class="c">${h("c")}</span>${h("r")}<span></span>${h("d")}<span></span></div>`})():""}
   <div class="row"><button data-op="lall">このラベル形式を全フリックキーに適用</button></div>`:`<p class="mut">azooKey標準の動作をするキーです。小書き・句読点・タブ切替キーは標準のフリック配列（tenkey）向けです。</p>`}
   <div class="grid2" style="margin-top:10px"><label>横の位置<input type="number" inputmode="decimal" data-f="x" min="1" step="0.1" value="${rnd(k.x+1)}"></label><label>縦の位置<input type="number" inputmode="decimal" data-f="y" min="1" step="0.1" value="${rnd(k.y+1)}"></label><label>幅（マス）<input type="number" inputmode="decimal" data-f="w" min="0.1" step="0.1" value="${k.w}"></label><label>高さ（マス）<input type="number" inputmode="decimal" data-f="h" min="0.1" step="0.1" value="${k.h}"></label></div>
   <p class="mut" style="margin:6px 0 0">0.1マス単位で指定できます。位置は左上を1として数えます。キーをドラッグすると他のキーと中身を入れ替え、空きマスへは移動します（スマホは少し長押ししてから）。</p>
   ${document.querySelector(".k.bad")?`<p class="warn">赤枠のキーが重なっています。</p>`:""}
-  <div class="row"><button data-op="dup">複製して右へ</button><button data-op="del">キーを削除</button></div>
-  <div class="row"><button data-op="ic">左に列を挿入</button><button data-op="dc">この列を削除</button><button data-op="ir">上に行を挿入</button><button data-op="dr">この行を削除</button></div>`;
+  <div class="row"><button data-op="dup-u">複製して上へ</button><button data-op="dup-d">複製して下へ</button><button data-op="dup-l">複製して左へ</button><button data-op="dup-r">複製して右へ</button></div>
+  <div class="row"><button data-op="ir">上に行を挿入</button><button data-op="irb">下に行を挿入</button><button data-op="ic">左に列を挿入</button><button data-op="icr">右に列を挿入</button></div>
+  <div class="row"><button data-op="del">キーを削除</button><button data-op="dc">この列を削除</button><button data-op="dr">この行を削除</button></div>`;
 }
 function render(){$("cols").value=S.cols;$("rows").value=S.rows;["name","ident","lang","style"].forEach(a=>$(a).value=S[a]);renderKb();renderPanel()}
 
@@ -231,11 +343,12 @@ function build(){
   const keys=S.keys.filter(inside).map(k=>{
     const sp={specifier_type:"grid_fit",specifier:{x:k.x,y:k.y,width:k.w,height:k.h}};
     if(k.kind==="system")return{...sp,key_type:"system",key:{type:k.sys}};
-    const A={input:k.c?[{type:"input",text:k.c}]:[],delete:[{type:"delete",count:1}],space:[{type:"input",text:" "}],left:[{type:"move_cursor",count:-1}],right:[{type:"move_cursor",count:1}]}[k.act]||[];
-    const rep=["delete","left","right"].includes(k.act)?{duration:"normal",start:[],repeat:A}:k.lp?{duration:k.lpd||"normal",start:[{type:"input",text:k.lp}],repeat:[]}:LP;
-    const vars=[["l","left"],["u","top"],["r","right"],["d","bottom"]].filter(([q])=>k[q]).map(([q,dir])=>({type:"flick_variation",direction:dir,key:{design:{label:{type:"text",text:k[q]}},press_actions:[{type:"input",text:k[q]}],longpress_actions:k["L"+q]?{duration:k.lpd||"normal",start:[{type:"input",text:k["L"+q]}],repeat:[]}:LP}}));
-    const t=ltOf(k),dirs={};[["l","left"],["u","top"],["r","right"],["d","bottom"]].forEach(([q,n])=>{if(k[q])dirs[n]=k[q]});
-    const label=t==="dirs"?{type:"main_and_directions",main:lab(k),directions:dirs}:t==="sub"?{type:"main_and_sub",main:lab(k),sub:k.sub||""}:t==="image"&&k.img?{type:"system_image",system_image:k.img}:t==="auto"&&k.act==="delete"?{type:"system_image",system_image:"delete.left"}:{type:"text",text:lab(k)};
+    const A=slotEff(k,"c","p");
+    const lpo=q=>{const s=slotEff(k,q,"s"),r=slotEff(k,q,"r");return s.length||r.length?{duration:k.lpd||"normal",start:s,repeat:r}:LP};
+    const rep=lpo("c");
+    const vars=["l","u","r","d"].filter(q=>exists(k,q)).map(q=>({type:"flick_variation",direction:DIRN[q],key:{design:{label:{type:"text",text:dl(k,q)}},press_actions:slotEff(k,q,"p"),longpress_actions:lpo(q)}}));
+    const t=ltOf(k),dirs={};["l","u","r","d"].forEach(q=>{const v=k["D"+q]||dl(k,q);if(v&&exists(k,q))dirs[DIRN[q]]=v});
+    const label=t==="dirs"?{type:"main_and_directions",main:lab(k),directions:dirs}:t==="sub"?{type:"main_and_sub",main:lab(k),sub:k.sub||""}:t==="image"&&k.img?{type:"system_image",system_image:k.img}:t==="auto"&&(k.act==="delete"||(k.act==="input"&&!k.c&&slotGet(k,"c","p")?.[0]?.type==="delete"))?{type:"system_image",system_image:"delete.left"}:{type:"text",text:lab(k)};
     return{...sp,key_type:"custom",key:{design:{label,color:k.color},press_actions:A,longpress_actions:rep,variations:vars}}});
   return{identifier:S.ident||"my_flick",language:S.lang,input_style:S.style,metadata:{custard_version:"1.0",display_name:S.name||"カスタム"},interface:{key_style:"tenkey_style",key_layout:{type:"grid_fit",row_count:S.cols,column_count:S.rows},keys}};
 }
@@ -244,14 +357,29 @@ function parse(txt){
   const L=j.interface.key_layout;if(L.type!=="grid_fit")throw new Error("grid_fit（画面に合わせる形式）のタブのみ読み込めます");
   const keys=j.interface.keys.map(e=>{const s=e.specifier,b={x:s.x,y:s.y,w:s.width||1,h:s.height||1};
     if(e.key_type==="system")return{...SY(0,0,e.key.type),...b};
-    const key=e.key,pa=key.press_actions||[],a0=pa[0]||{},lb=key.design?.label||{};
-    const act=a0.type==="delete"?"delete":a0.type==="move_cursor"?(a0.count<0?"left":"right"):a0.type==="input"&&/^[ 　]$/.test(a0.text)?"space":"input";
-    const k=K(0,0,act==="input"?(a0.text??""):"","","","","",{...b,act,color:key.design?.color||"normal"});
-    const la=key.longpress_actions||{},ls=(la.start||[]).find(x=>x.type==="input");if(ls&&(act==="input"||act==="space")){k.lp=ls.text||"";k.lpd=la.duration||"normal"}
-    const t=lb.text??lb.main??"";if(t&&t!==k.c&&t!==ALAB[act])k.label=t;
+    const key=e.key,pa=key.press_actions||[],a0=pa[0],lb=key.design?.label||{},la=key.longpress_actions||{},st=la.start||[],rp=la.repeat||[];
+    const isIn=a=>a&&a.type==="input",X={};let act="input",c="";
+    if(pa.length===0){}
+    else if(pa.length===1&&a0.type==="delete"&&a0.count===1)act="delete";
+    else if(pa.length===1&&a0.type==="move_cursor"&&Math.abs(a0.count)===1)act=a0.count<0?"left":"right";
+    else if(pa.length===1&&isIn(a0)&&/^[ 　]$/.test(a0.text))act="space";
+    else if(pa.length===1&&isIn(a0)&&a0.text!=="\n")c=a0.text;
+    else X.c={p:pa};
+    const t=lb.text??lb.main??"";
+    const k=K(0,0,X.c?t:c,"","","","",{...b,act,color:key.design?.color||"normal",lpd:la.duration||"normal"});
+    if(st.length===1&&isIn(st[0])&&(act==="input"||act==="space"))k.lp=st[0].text||"";else if(st.length)(X.c=X.c||{}).s=st;
+    if(["delete","left","right"].includes(act)){if(JSON.stringify(rp)!==JSON.stringify(pa))(X.c=X.c||{}).r=rp}else if(rp.length)(X.c=X.c||{}).r=rp;
+    if(t&&t!==k.c&&t!==ALAB[act])k.label=t;
     k.lt=lb.type==="main_and_directions"?"dirs":lb.type==="main_and_sub"?"sub":lb.type==="system_image"?"image":k.label?"text":"auto";
     if(lb.type==="main_and_sub")k.sub=lb.sub||"";if(lb.type==="system_image"){k.img=lb.system_image||"";if(act==="delete"&&k.img==="delete.left")k.lt="auto"}
-    for(const v of key.variations||[])if(v.type==="flick_variation"){const q={left:"l",top:"u",right:"r",bottom:"d"}[v.direction];const vt=(v.key.press_actions||[]).find(x=>x.type==="input");k[q]=vt?vt.text:(v.key.design?.label?.text||"");const vla=v.key.longpress_actions||{},vl=(vla.start||[]).find(x=>x.type==="input");if(vl){k["L"+q]=vl.text||"";k.lpd=vla.duration||k.lpd}}
+    for(const v of key.variations||[])if(v.type==="flick_variation"){const q={left:"l",top:"u",right:"r",bottom:"d"}[v.direction];if(!q)continue;
+      const vp=v.key.press_actions||[],vl=v.key.longpress_actions||{},vs=vl.start||[],vr=vl.repeat||[],vt=v.key.design?.label?.text||"";
+      if(vp.length===1&&isIn(vp[0])&&vp[0].text!=="\n"&&vp[0].text!=="\t"&&(!vt||vt===vp[0].text))k[q]=vp[0].text;else{k[q]=vt;X[q]={p:vp}}
+      if(vs.length===1&&isIn(vs[0]))k["L"+q]=vs[0].text||"";else if(vs.length)(X[q]=X[q]||{}).s=vs;
+      if(vr.length)(X[q]=X[q]||{}).r=vr;
+      if(vs.length||vr.length)k.lpd=vl.duration||k.lpd}
+    if(Object.keys(X).length)k.A=X;
+    if(lb.type==="main_and_directions")["l","u","r","d"].forEach(q=>{const v=lb.directions?.[DIRN[q]];if(v&&v!==dl(k,q))k["D"+q]=v});
     return k});
   return{name:j.metadata?.display_name||"読み込んだタブ",ident:j.identifier||"my_flick",lang:j.language||"ja_JP",style:j.input_style||"direct",cols:L.row_count,rows:L.column_count,keys};
 }
@@ -283,25 +411,61 @@ let fl=null;
 $("kb").addEventListener("pointerdown",e=>{if(mode!=="test")return;const el=e.target.closest("[data-k]");if(!el)return;el.setPointerCapture(e.pointerId);fl={el,k:S.keys[+el.dataset.k],x:e.clientX,y:e.clientY,q:"c",lp:false};arm();show()});
 $("kb").addEventListener("pointermove",e=>{if(!fl||fl.lp)return;const dx=e.clientX-fl.x,dy=e.clientY-fl.y;const q=Math.hypot(dx,dy)<18?"c":Math.abs(dx)>Math.abs(dy)?(dx<0?"l":"r"):(dy<0?"u":"d");if(q!==fl.q){fl.q=q;arm();show()}});
 const end=()=>{if(!fl)return;const{k,q}=fl,o=$("out");clearTimeout(fl.t);
-  if(fl.lp)o.value+=lpv(k,q);else if(k.kind==="system"){const v={enter:"\n",flick_kutoten:{c:"、",l:"。",u:"？",r:"！"}[q]}[k.sys];if(v)o.value+=v;
+  if(fl.lp)run(slotEff(k,q,"s"));else if(k.kind==="system"){const v={enter:"\n",flick_kutoten:{c:"、",l:"。",u:"？",r:"！"}[q]}[k.sys];if(v)o.value+=v;
     if(k.sys==="flick_kogaki"){const a="あいうえおつやゆよわかけ",b="ぁぃぅぇぉっゃゅょゎゕゖ";o.value=o.value.replace(/.$/,ch=>{const i=a.indexOf(ch),j=b.indexOf(ch);return i>=0?b[i]:j>=0?a[j]:ch})}}
-  else if(q==="c"){if(k.act==="input")o.value+=k.c;else if(k.act==="space")o.value+=" ";else if(k.act==="delete")o.value=[...o.value].slice(0,-1).join("")}
-  else o.value+=k[q]||"";
+  else if(exists(k,q))run(slotEff(k,q,"p"));
   fl.el.querySelector(".pop")?.remove();fl=null};
 $("kb").addEventListener("pointerup",end);$("kb").addEventListener("pointercancel",()=>{clearTimeout(fl?.t);fl?.el.querySelector(".pop")?.remove();fl=null});
-function lpv(k,q){return k.kind!=="custom"?"":q==="c"?((k.act==="input"||k.act==="space")?k.lp||"":""):(k[q]?k["L"+q]||"":"")}
-function arm(){clearTimeout(fl.t);const f0=fl,q0=fl.q;if(lpv(fl.k,q0))fl.t=setTimeout(()=>{if(fl===f0&&f0.q===q0){f0.lp=true;show()}},fl.k.lpd==="light"?125:400)}
-function show(){const{el,k,q}=fl;let t=fl.lp?lpv(k,q):k.kind==="system"?lab(k):q==="c"?lab(k):k[q]||"";el.querySelector(".pop")?.remove();el.insertAdjacentHTML("beforeend",`<span class="pop">${esc(t)||"·"}</span>`)}
+function run(acts){const o=$("out");for(const a of acts){
+  if(a.type==="input"||a.type==="direct_input")o.value+=a.text||"";
+  else if(a.type==="delete"&&a.count>0)o.value=[...o.value].slice(0,-a.count).join("");
+  else if(a.type==="smart_delete_default"){const s=[...o.value];let i=s.length;while(i>0&&!"。、\n".includes(s[i-1]))i--;o.value=s.slice(0,i).join("")}}}
+function arm(){clearTimeout(fl.t);const f0=fl,q0=fl.q;if(hasLP(fl.k,q0))fl.t=setTimeout(()=>{if(fl===f0&&f0.q===q0){f0.lp=true;show()}},fl.k.lpd==="light"?125:400)}
+function show(){const{el,k,q}=fl;let t=fl.lp?sl(slotEff(k,q,"s")):k.kind==="system"?lab(k):q==="c"?lab(k):exists(k,q)?dl(k,q):"";el.querySelector(".pop")?.remove();el.insertAdjacentHTML("beforeend",`<span class="pop">${esc(t)||"·"}</span>`)}
 
 const P=$("panel");
 P.addEventListener("focusin",()=>{pre=JSON.stringify(S)});
+P.addEventListener("input",e=>{const el=e.target,f0=el.dataset.ap,k0=S.keys[sel];if(!f0||!k0)return;
+  const L=slotGet(k0,apos,el.dataset.al),a=L?.[+el.dataset.ai];if(!a)return;const v=el.value;
+  if(f0==="text")a.text=unesc(v);
+  else if(f0==="count"){const n=parseInt(v,10);if(isNaN(n))return;a.count=n}
+  else if(f0==="tab"){if(v==="custom"){a.tab_type="custom";a.identifier=""}else{a.tab_type="system";a.identifier=v.slice(4)}}
+  else if(f0==="ident")a.identifier=v;
+  else if(f0==="dir")a.direction=v;
+  else if(f0==="targets")a.targets=v.split(/\s+/).filter(Boolean).map(unesc);
+  else if(f0==="table"){const t={};v.split("\n").forEach(line=>{const i=line.indexOf("=>");if(i>0)t[line.slice(0,i)]=line.slice(i+2)});a.table=t}
+  else if(f0==="rtype")a.replace_type=v;
+  else if(f0==="fb")a.fallbacks=v?[v]:[];
+  else if(f0==="stype")a.selection=v==="first"||v==="last"?{type:v}:{type:v,value:a.selection?.value??(v==="offset"?1:0)};
+  else if(f0==="sval"){const n=parseInt(v,10);if(isNaN(n))return;a.selection={...a.selection,value:n}}
+  else if(f0==="form"){const s=new Set(a.forms||[]);el.checked?s.add(v):s.delete(v);a.forms=Object.keys(FORMS).filter(x=>s.has(x))}
+  else if(f0==="scheme")a.scheme_type=v;
+  else if(f0==="target")a.target=v;
+  if(el.tagName==="SELECT"||el.type==="checkbox"){if(pre)hist.push(pre);pre=JSON.stringify(S);renderKb();renderPanel()}else renderKb()});
+P.addEventListener("click",e=>{const b=e.target.closest("[data-aop],[data-apos],[data-ptab]"),k=S.keys[sel];if(!b||!k)return;
+  if(b.dataset.apos){apos=b.dataset.apos;pick=null;renderPanel();return}
+  if(b.dataset.ptab){ptab=b.dataset.ptab;renderPanel();return}
+  const op=b.dataset.aop,l=b.dataset.al,i=+b.dataset.ai,q=apos;
+  if(op==="add"){pick=pick===l?null:l;renderPanel();return}
+  commit(()=>{
+    const own=()=>{k.A=k.A||{};
+      if(q==="c"&&k.act!=="input"){const c={};["p","s","r"].forEach(x=>{c[x]=slotGet(k,"c",x)??JSON.parse(JSON.stringify(slotAuto(k,"c",x)))});k.A.c=c;k.act="input";k.c="";k.lp=""}
+      k.A[q]=k.A[q]||{};if(!k.A[q][l])k.A[q][l]=JSON.parse(JSON.stringify(slotAuto(k,q,l)));return k.A[q][l]};
+    if(op==="own")own();
+    else if(op==="reset"){if(k.A?.[q]){k.A[q][l]=null;if(!["p","s","r"].some(x=>k.A[q][x]))delete k.A[q]}}
+    else if(op==="pick"){const d=AD[b.dataset.at];own().push(d.mk?d.mk():{type:b.dataset.at});pick=null}
+    else{const L=own();if(op==="rm")L.splice(i,1);else if(op==="up"&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];else if(op==="dn"&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]]}})});
 P.addEventListener("input",e=>{const f=e.target.dataset.f,k=S.keys[sel];if(!f||!k)return;let v=e.target.value;
   if("xywh".includes(f)&&f.length===1){const n=parseFloat(v);if(isNaN(n))return;v=rnd(Math.max(f==="w"||f==="h"?.1:1,n));if(f==="x"||f==="y")v=rnd(v-1)}
   k[f]=v;if(f==="kind"||f==="act"||f==="lt"){if(pre)hist.push(pre);pre=JSON.stringify(S);render()}else renderKb()});
 P.addEventListener("change",()=>{if(pre&&pre!==JSON.stringify(S))hist.push(pre);pre=JSON.stringify(S);renderPanel()});
 P.addEventListener("click",e=>{const op=e.target.dataset.op,k=S.keys[sel];if(!op||!k)return;
-  commit(()=>{if(op==="lall"){S.keys.forEach(x=>{if(x.kind==="custom"&&x.act==="input")x.lt=ltOf(k)});S.dlt=ltOf(k)}else if(op==="del"){S.keys.splice(sel,1);sel=-1}else if(op==="dup"){S.keys.push({...k,x:rnd(k.x+k.w)});sel=S.keys.length-1}
-  else if(op==="ic")shift("x",Math.floor(k.x+E),1);else if(op==="dc")shift("x",Math.floor(k.x+E),-1);else if(op==="ir")shift("y",Math.floor(k.y+E),1);else if(op==="dr")shift("y",Math.floor(k.y+E),-1)})});
+  commit(()=>{if(op==="lall"){S.keys.forEach(x=>{if(x.kind==="custom"&&x.act==="input")x.lt=ltOf(k)});S.dlt=ltOf(k)}else if(op==="del"){S.keys.splice(sel,1);sel=-1}else if(op.startsWith("dup-")){const dir=op[4];
+    if(dir==="u")while(k.y-k.h<-E)shift("y",0,1);if(dir==="l")while(k.x-k.w<-E)shift("x",0,1);
+    if(dir==="d")while(k.y+2*k.h>S.rows+E)S.rows++;if(dir==="r")while(k.x+2*k.w>S.cols+E)S.cols++;
+    const n=JSON.parse(JSON.stringify(k));if(dir==="u")n.y=rnd(k.y-k.h);if(dir==="d")n.y=rnd(k.y+k.h);if(dir==="l")n.x=rnd(k.x-k.w);if(dir==="r")n.x=rnd(k.x+k.w);
+    S.keys.push(n);sel=S.keys.length-1}
+  else if(op==="ic")shift("x",Math.floor(k.x+E),1);else if(op==="dc")shift("x",Math.floor(k.x+E),-1);else if(op==="ir")shift("y",Math.floor(k.y+E),1);else if(op==="irb")shift("y",Math.ceil(k.y+k.h-E),1);else if(op==="icr")shift("x",Math.ceil(k.x+k.w-E),1);else if(op==="dr")shift("y",Math.floor(k.y+E),-1)})});
 
 document.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("click",()=>{const[a,d]=b.dataset.step.split(",");commit(()=>{S[a]=Math.min(a==="cols"?12:10,Math.max(1,S[a]+ +d))})}));
 ["cols","rows"].forEach(a=>$(a).addEventListener("change",e=>commit(()=>{S[a]=Math.min(a==="cols"?12:10,Math.max(1,parseInt(e.target.value)||1))})));
@@ -318,7 +482,7 @@ const card=()=>{$("card").style.width=85.6*pxmm+"px"};
 $("pxmm").value=pxmm;$("pxmm").oninput=e=>{pxmm=+e.target.value;card();renderKb()};
 $("real").onchange=e=>{real=e.target.checked;$("cal").classList.toggle("show",real);card();renderKb()};
 $("copy").onclick=()=>{const t=$("json").value;navigator.clipboard.writeText(t).then(()=>{$("copied").textContent="コピーしました"},()=>{$("json").select();$("copied").textContent="選択しました。Ctrl+C でコピーしてください"})};
-const imp=t=>{const m=$("impMsg");try{const n=parse(t);commit(()=>{S=n;sel=-1});m.style.display="none"}catch(err){m.textContent="読み込めませんでした："+err.message;m.style.display="block"}};
+const imp=t=>{const m=$("impMsg");try{const n=norm(parse(t));commit(()=>{S=n;sel=-1});m.style.display="none"}catch(err){m.textContent="読み込めませんでした："+err.message;m.style.display="block"}};
 const inClaude=typeof window.claude?.use==="function";let DLS=null;
 if(inClaude){$("dl").hidden=true;try{window.claude.use("downloads").then(d=>{DLS=d;$("dl").hidden=!d}).catch(()=>{})}catch(e){}}
 $("dl").onclick=async()=>{const t=JSON.stringify(build(),null,2),n=(S.ident||"my_flick").replace(/[^\w-]/g,"")||"my_flick",ok=()=>{$("copied").textContent=n+".json を保存しました"};
@@ -326,7 +490,10 @@ $("dl").onclick=async()=>{const t=JSON.stringify(build(),null,2),n=(S.ident||"my
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"application/json"}));a.download=n+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);ok()};
 $("doImp").onclick=()=>imp($("imp").value);
 $("file").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(imp)};
-$("pStd").onclick=()=>commit(()=>{const n=STD();n.name=S.name;n.ident=S.ident;S=n;sel=-1});
+let tplSel=null;
+document.querySelectorAll("[data-tpl]").forEach(b=>b.onclick=()=>{tplSel=b.dataset.tpl;$("tplMsg").textContent=TPL[tplSel].n+"の初期配置に変更します。よろしいですか？";$("tplAsk").hidden=false;$("tplYes").focus()});
+$("tplNo").onclick=()=>{tplSel=null;$("tplAsk").hidden=true};
+$("tplYes").onclick=()=>{const t=TPL[tplSel];$("tplAsk").hidden=true;tplSel=null;if(!t)return;commit(()=>{const n=norm(parse(JSON.stringify(t.f())));n.name=S.name;n.ident=S.ident;S=n;sel=-1})};
 $("pEmpty").onclick=()=>commit(()=>{S.keys=[];sel=-1});
 let lw=0;const ro=new ResizeObserver(en=>{const w=Math.round(en[0].contentRect.width);if(w!==lw&&!fl){lw=w;renderKb()}});ro.observe($("kb").parentElement);
 render();
